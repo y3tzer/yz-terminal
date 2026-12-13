@@ -64,14 +64,25 @@ def strip_symlink_target(line):
     return SYM_RE.sub(RESET, line)
 
 
-def fetch_items(args):
-    cmd = ["eza", "-1", "--icons=always", "--color=always", "--group-directories-first"] + args
+def is_long_mode(args):
+    return any(
+        a in ("-l", "--long") or (a.startswith("-") and not a.startswith("--") and "l" in a)
+        for a in args
+    )
+
+
+def fetch_items(args, long_mode=False):
+    base = ["eza", "--icons=always", "--color=always", "--group-directories-first"]
+    if not long_mode:
+        base.insert(1, "-1")
+    cmd = base + args
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if res.returncode != 0:
         if res.stderr:
             sys.stderr.write(res.stderr)
         sys.exit(res.returncode)
-    return [strip_symlink_target(line) for line in res.stdout.splitlines() if line.strip()]
+    lines = [line for line in res.stdout.splitlines() if line.strip()]
+    return lines if long_mode else [strip_symlink_target(line) for line in lines]
 
 
 def layout_grid(items, inner_w):
@@ -196,7 +207,7 @@ def read_key(fd):
     return None
 
 
-def run_viewer(items, title):
+def run_viewer(items, title, long_mode=False):
     resized = False
 
     def on_winch(signum, frame):
@@ -214,10 +225,15 @@ def run_viewer(items, title):
         ts = shutil.get_terminal_size((100, 30))
         total_w = max(36, ts.columns)
         box_h = max(4, ts.lines - 2)
-        grid, cols = layout_grid(items, max(20, total_w - 4))
+        if long_mode:
+            grid = items if items else [f"{DIM}(empty directory){RESET}"]
+            mode_lbl = "detail"
+        else:
+            grid, cols = layout_grid(items, max(20, total_w - 4))
+            mode_lbl = f"{cols} cols"
         total_rows = len(grid)
         end_row = min(total_rows, scroll + box_h)
-        ftr = f" {ICE}{scroll + 1}-{end_row}/{total_rows}{RESET} {DIM}({cols} cols) · ↑↓/wheel scroll · q/Esc back{RESET} "
+        ftr = f" {ICE}{scroll + 1}-{end_row}/{total_rows}{RESET} {DIM}({mode_lbl}) · ↑↓/wheel scroll · q/Esc back{RESET} "
         lines, scroll = render_box(grid, scroll, box_h, total_w, title, len(items), footer_text=ftr)
         sys.stdout.write("\033[H\033[2J" + "\r\n".join(lines))
         sys.stdout.flush()
@@ -269,30 +285,36 @@ def main():
         viewer_mode = True
         args = [a for a in args if a != "--view"]
 
-    passthrough_flags = ("-l", "--long", "-T", "--tree", "--help", "-h", "--version")
+    passthrough_flags = ("-T", "--tree", "--help", "--version")
     if not sys.stdout.isatty() or not sys.stdin.isatty() or any(
-        a in passthrough_flags or (a.startswith("-") and not a.startswith("--") and ("l" in a or "T" in a))
+        a in passthrough_flags or (a.startswith("-") and not a.startswith("--") and "T" in a)
         for a in args
     ):
         os.execvp("eza", ["eza", "--icons", "--group-directories-first", "--color=auto"] + args)
 
-    items = fetch_items(args)
+    long_mode = is_long_mode(args)
+    items = fetch_items(args, long_mode=long_mode)
     title = target_label(args)
 
     if viewer_mode:
-        run_viewer(items, title)
+        run_viewer(items, title, long_mode=long_mode)
         return
 
     ts = shutil.get_terminal_size((100, 30))
     total_w = max(36, ts.columns)
     max_rows = max(5, min(10, ts.lines - 15))
-    grid, cols = layout_grid(items, max(20, total_w - 4))
+    if long_mode:
+        grid = items if items else [f"{DIM}(empty directory){RESET}"]
+        cols = 1
+    else:
+        grid, cols = layout_grid(items, max(20, total_w - 4))
     box_h = min(len(grid), max_rows)
 
     if len(grid) > box_h:
         shown = box_h * cols
         hidden = max(0, len(items) - shown)
-        ftr = f" {ICE}+{hidden} more{RESET} {DIM}· ketik 'lsv' untuk scroll semua{RESET} "
+        hint = "lsv " + " ".join(args) if args else "lsv"
+        ftr = f" {ICE}+{hidden} more{RESET} {DIM}· ketik '{hint}' untuk scroll semua{RESET} "
     else:
         ftr = ""
 
