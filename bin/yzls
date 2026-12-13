@@ -314,7 +314,7 @@ def main():
         shown = box_h * cols
         hidden = max(0, len(items) - shown)
         hint = "lsv " + " ".join(args) if args else "lsv"
-        ftr = f" {ICE}+{hidden} more{RESET} {DIM}· ketik '{hint}' untuk scroll semua{RESET} "
+        ftr = f" {ICE}+{hidden} more{RESET} {DIM}· run '{hint}' to scroll all{RESET} "
     else:
         ftr = ""
 

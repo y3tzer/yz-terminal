@@ -15,10 +15,10 @@ ok()    { printf "${GREEN}${BOLD}[OK]${RESET} %s\n" "$*"; }
 warn()  { printf "${YELLOW}${BOLD}[!]${RESET}  %s\n" "$*"; }
 
 if [[ "${1:-}" == "--uninstall" ]]; then
-    info "Menghapus YZ Terminal scripts & templates..."
+    info "Removing YZ Terminal scripts & templates..."
     rm -f "$HOME/.local/bin/yzfetch" "$HOME/.local/bin/yzls" "$HOME/.local/bin/yzconfig"
     rm -rf "$HOME/.local/share/yz-terminal"
-    ok "Selesai! Backup ~/.zshrc.bak.* & ~/.config/starship.toml.bak.* tetap aman kalau mau restore."
+    ok "Done! Your ~/.zshrc.bak.* & ~/.config/starship.toml.bak.* backups were kept intact."
     exit 0
 fi
 
@@ -35,7 +35,7 @@ cleanup() {
 trap cleanup EXIT
 
 install_packages() {
-    info "Deteksi package manager distro..."
+    info "Detecting distro package manager..."
     if command -v apt-get >/dev/null 2>&1; then
         sudo apt-get update
         sudo apt-get install -y zsh fzf bat zoxide git curl unzip fontconfig python3 \
@@ -57,7 +57,7 @@ install_packages() {
             zsh-autosuggestions zsh-syntax-highlighting || true
         command -v eza >/dev/null 2>&1 || install_eza_binary
     else
-        warn "Package manager tidak dikenali. Pastikan terpasang: zsh eza fzf bat zoxide git curl unzip python3."
+        warn "Unrecognized package manager. Please install manually: zsh eza fzf bat zoxide git curl unzip python3."
     fi
 }
 
@@ -65,10 +65,10 @@ install_eza_binary() {
     local arch
     arch="$(uname -m)"
     if [[ "$arch" != "x86_64" && "$arch" != "aarch64" ]]; then
-        warn "Skip auto-install eza binary untuk arch: $arch"
+        warn "Skipping auto-install of eza binary for architecture: $arch"
         return
     fi
-    info "Install binary eza terbaru ke ~/.local/bin..."
+    info "Installing latest eza binary to ~/.local/bin..."
     mkdir -p "$HOME/.local/bin"
     local tmp
     tmp="$(mktemp -d)"
@@ -77,27 +77,27 @@ install_eza_binary() {
     tar -xzf "$tmp/eza.tar.gz" -C "$tmp"
     install -m 755 "$tmp/eza" "$HOME/.local/bin/eza"
     rm -rf "$tmp"
-    ok "eza terpasang di ~/.local/bin/eza"
+    ok "Installed eza to ~/.local/bin/eza"
 }
 
 install_starship() {
     if command -v starship >/dev/null 2>&1; then
-        ok "Starship sudah terpasang ($(starship --version | head -n1))"
+        ok "Starship already installed ($(starship --version | head -n1))"
         return
     fi
-    info "Install Starship prompt..."
+    info "Installing Starship prompt..."
     mkdir -p "$HOME/.local/bin"
     curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"
-    ok "Starship terpasang"
+    ok "Starship installed"
 }
 
 install_nerd_font() {
     local font_dir="$HOME/.local/share/fonts/JetBrainsMonoNerdFont"
     if [[ -d "$font_dir" ]] && ls "$font_dir"/*Mono*.ttf >/dev/null 2>&1; then
-        ok "JetBrainsMono Nerd Font sudah terpasang"
+        ok "JetBrainsMono Nerd Font already installed"
         return
     fi
-    info "Download & install JetBrainsMono Nerd Font..."
+    info "Downloading & installing JetBrainsMono Nerd Font..."
     mkdir -p "$font_dir"
     local tmp
     tmp="$(mktemp -d)"
@@ -106,7 +106,7 @@ install_nerd_font() {
     unzip -qo "$tmp/JetBrainsMono.zip" -d "$font_dir"
     rm -rf "$tmp"
     command -v fc-cache >/dev/null 2>&1 && fc-cache -f "$font_dir"
-    ok "JetBrainsMono Nerd Font terpasang"
+    ok "JetBrainsMono Nerd Font installed"
 }
 
 install_zsh_plugins() {
@@ -114,23 +114,23 @@ install_zsh_plugins() {
     mkdir -p "$plug_dir"
 
     if [[ ! -d "$plug_dir/fzf-tab" ]]; then
-        info "Clone fzf-tab..."
+        info "Cloning fzf-tab..."
         git clone --depth=1 https://github.com/Aloxaf/fzf-tab.git "$plug_dir/fzf-tab"
     else
-        ok "fzf-tab sudah ada"
+        ok "fzf-tab already installed"
     fi
 
     if [[ ! -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
        && ! -f /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
        && ! -d "$plug_dir/zsh-autosuggestions" ]]; then
-        info "Clone zsh-autosuggestions (fallback)..."
+        info "Cloning zsh-autosuggestions (fallback)..."
         git clone --depth=1 https://github.com/zsh-users/zsh-autosuggestions.git "$plug_dir/zsh-autosuggestions"
     fi
 
     if [[ ! -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
        && ! -f /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
        && ! -d "$plug_dir/zsh-syntax-highlighting" ]]; then
-        info "Clone zsh-syntax-highlighting (fallback)..."
+        info "Cloning zsh-syntax-highlighting (fallback)..."
         git clone --depth=1 https://github.com/zsh-users/zsh-syntax-highlighting.git "$plug_dir/zsh-syntax-highlighting"
     fi
 }
@@ -141,14 +141,14 @@ backup_file() {
         local ts
         ts="$(date +%Y%m%d-%H%M%S)"
         cp -a "$target" "${target}.bak.${ts}"
-        info "Backup lama disimpan: ${target}.bak.${ts}"
+        info "Backed up existing file to: ${target}.bak.${ts}"
     fi
 }
 
 install_configs() {
     if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/config/zshrc" ]]; then
         TMP_CLONE="$(mktemp -d)"
-        info "Clone yz-terminal dari GitHub..."
+        info "Cloning yz-terminal from GitHub..."
         git clone --depth=1 "$REPO_URL" "$TMP_CLONE"
         SCRIPT_DIR="$TMP_CLONE"
     fi
@@ -164,17 +164,17 @@ install_configs() {
     install -m 755 "$SCRIPT_DIR/bin/yzls" "$HOME/.local/bin/yzls"
     install -m 755 "$SCRIPT_DIR/bin/yzconfig" "$HOME/.local/bin/yzconfig"
     cp -a "$SCRIPT_DIR/templates/"*.toml "$HOME/.local/share/yz-terminal/templates/"
-    ok "Config, prompt templates, yzfetch, yzls, dan yzconfig terpasang"
+    ok "Installed configs, prompt templates, yzfetch, yzls, and yzconfig"
 }
 
 configure_terminal_font() {
     if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas 2>/dev/null | grep -q '^org\.gnome\.Ptyxis$'; then
-        info "Auto-set font JetBrainsMono Nerd Font Mono 11 di Ptyxis..."
+        info "Setting JetBrainsMono Nerd Font Mono 11 in Ptyxis..."
         gsettings set org.gnome.Ptyxis use-system-font false || true
         gsettings set org.gnome.Ptyxis font-name 'JetBrainsMono Nerd Font Mono 11' || true
-        ok "Font Ptyxis dikonfigurasi"
+        ok "Ptyxis font configured"
     else
-        warn "Set font terminal kamu ke 'JetBrainsMono Nerd Font Mono' (size 11) agar semua ikon tampil rapi."
+        warn "Set your terminal font to 'JetBrainsMono Nerd Font Mono' (size 11) so all icons render crisply."
     fi
 }
 
@@ -182,18 +182,18 @@ set_default_shell() {
     local zsh_bin
     zsh_bin="$(command -v zsh || true)"
     if [[ -z "$zsh_bin" ]]; then
-        warn "zsh tidak ditemukan di PATH"
+        warn "zsh not found in PATH"
         return
     fi
     if [[ "${SHELL:-}" != "$zsh_bin" ]]; then
-        info "Set default shell ke Zsh ($zsh_bin)..."
+        info "Setting default shell to Zsh ($zsh_bin)..."
         if chsh -s "$zsh_bin" 2>/dev/null; then
-            ok "Default shell berhasil diubah ke Zsh"
+            ok "Default shell changed to Zsh"
         else
-            warn "Jalankan manual: chsh -s \"$zsh_bin\""
+            warn "Run manually to change default shell: chsh -s \"$zsh_bin\""
         fi
     else
-        ok "Default shell sudah Zsh"
+        ok "Default shell is already Zsh"
     fi
 }
 
@@ -207,8 +207,8 @@ main() {
     configure_terminal_font
     set_default_shell
 
-    printf "\n${GREEN}${BOLD}Selesai!${RESET} Tutup & buka Terminal baru (atau ketik ${CYAN}exec zsh${RESET}).\n"
-    printf "${DIM}Customize semuanya kapan aja lewat:${RESET} ${CYAN}${BOLD}yzconfig${RESET}\n"
+    printf "\n${GREEN}${BOLD}Done!${RESET} Open a new terminal window (or run ${CYAN}exec zsh${RESET}).\n"
+    printf "${DIM}Customize everything anytime with:${RESET} ${CYAN}${BOLD}yzconfig${RESET}\n"
     printf "${DIM}Commands: ls | lsv (scroll box) | ll | la | lt | cat | z <dir> | Tab (fzf-tab) | yzstop / yzstart${RESET}\n\n"
 }
 
