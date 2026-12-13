@@ -63,7 +63,8 @@ fi
 
 # Modern colored + icon file listing & reader aliases (respects yzconfig ls_style)
 if command -v eza >/dev/null 2>&1; then
-    ls() {
+    unalias ls ll la lsv lt tree rls 2>/dev/null
+    function ls {
         if [[ -f "$HOME/.config/yz-terminal/config.json" ]] && grep -q '"ls_style"[[:space:]]*:[[:space:]]*"eza"' "$HOME/.config/yz-terminal/config.json" 2>/dev/null; then
             eza --icons --group-directories-first --color=auto "$@"
         else
