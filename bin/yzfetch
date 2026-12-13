@@ -418,7 +418,39 @@ def render_frame(logo, info_lines, phase, cfg, reveal=99):
     return "\n".join(out)
 
 
-def run_header_daemon(shell_pid, cfg):
+def draw_header_sync(cfg):
+    try:
+        tty_fd = os.open("/dev/tty", os.O_RDWR)
+    except OSError:
+        return
+    try:
+        logo = build_logo(cfg)
+        info, _ = build_info(cfg)
+        rows = max(len(logo), len(info))
+        logo_w = len(logo[0]) if logo else 0
+        divider_row = rows + 2
+        prompt_row = rows + 3 if cfg.get("show_divider", True) else rows + 2
+        size = os.get_terminal_size(tty_fd)
+        if size.lines < prompt_row + 4 or size.columns < max(56, logo_w + 32):
+            os.write(tty_fd, b"\033[2J\033[H")
+            return
+        init_buf = ["\033[2J\033[H"]
+        for r in range(rows):
+            left = color_logo_row(logo, r, 0.0, cfg) if r < len(logo) else (" " * logo_w)
+            right = info[r] if r < len(info) else ""
+            init_buf.append(f"\033[{r + 2};1H{left}  {right}\033[K")
+        if cfg.get("show_divider", True):
+            init_buf.append(f"\033[{divider_row};1H{DIM}{'─' * min(size.columns, 76)}{RESET}\033[K")
+        init_buf.append(f"\033[{prompt_row};1H")
+        os.write(tty_fd, "".join(init_buf).encode("utf-8"))
+    finally:
+        try:
+            os.close(tty_fd)
+        except OSError:
+            pass
+
+
+def run_header_daemon(shell_pid, cfg, skip_init=False):
     try:
         tty_fd = os.open("/dev/tty", os.O_RDWR)
     except OSError:
@@ -448,8 +480,13 @@ def run_header_daemon(shell_pid, cfg):
     signal.signal(signal.SIGTTIN, signal.SIG_IGN)
 
     logo = build_logo(cfg)
-    info, live_indices = build_info(cfg)
-    rows = max(len(logo), len(info))
+    if skip_init:
+        specs = cfg.get("specs") or DEFAULT_CONFIG["specs"]
+        rows = max(len(logo), len(specs))
+        info, live_indices = [], []
+    else:
+        info, live_indices = build_info(cfg)
+        rows = max(len(logo), len(info))
     logo_w = len(logo[0]) if logo else 0
     info_col = (logo_w + 3) if logo else 3
     divider_row = rows + 2
@@ -463,15 +500,16 @@ def run_header_daemon(shell_pid, cfg):
             os.close(tty_fd)
             return
 
-        init_buf = ["\033[r\033[2J\033[H"]
-        for r in range(rows):
-            left = color_logo_row(logo, r, 0.0, cfg) if r < len(logo) else (" " * logo_w)
-            right = info[r] if r < len(info) else ""
-            init_buf.append(f"\033[{r + 2};1H{left}  {right}\033[K")
-        if cfg.get("show_divider", True):
-            init_buf.append(f"\033[{divider_row};1H{DIM}{'─' * min(size.columns, 76)}{RESET}\033[K")
-        init_buf.append(f"\033[{prompt_row};1H")
-        os.write(tty_fd, "".join(init_buf).encode("utf-8"))
+        if not skip_init:
+            init_buf = ["\033[2J\033[H"]
+            for r in range(rows):
+                left = color_logo_row(logo, r, 0.0, cfg) if r < len(logo) else (" " * logo_w)
+                right = info[r] if r < len(info) else ""
+                init_buf.append(f"\033[{r + 2};1H{left}  {right}\033[K")
+            if cfg.get("show_divider", True):
+                init_buf.append(f"\033[{divider_row};1H{DIM}{'─' * min(size.columns, 76)}{RESET}\033[K")
+            init_buf.append(f"\033[{prompt_row};1H")
+            os.write(tty_fd, "".join(init_buf).encode("utf-8"))
 
         if not cfg.get("live_header", True) or cfg.get("animation") == "static" or not logo:
             return
@@ -531,10 +569,20 @@ def main():
         if idx + 1 < len(sys.argv) and sys.argv[idx + 1] in THEMES:
             cfg["theme"] = sys.argv[idx + 1]
 
+    if "--draw-header" in sys.argv:
+        draw_header_sync(cfg)
+        return
+
+    if "--animate" in sys.argv:
+        idx = sys.argv.index("--animate")
+        shell_pid = int(sys.argv[idx + 1]) if idx + 1 < len(sys.argv) else os.getppid()
+        run_header_daemon(shell_pid, cfg, skip_init=True)
+        return
+
     if "--header" in sys.argv:
         idx = sys.argv.index("--header")
         shell_pid = int(sys.argv[idx + 1]) if idx + 1 < len(sys.argv) else os.getppid()
-        run_header_daemon(shell_pid, cfg)
+        run_header_daemon(shell_pid, cfg, skip_init=False)
         return
 
     loop_mode = "--loop" in sys.argv

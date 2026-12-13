@@ -118,14 +118,14 @@ yzstop() {
         kill "$_YZ_ANIM_PID" 2>/dev/null
         unset _YZ_ANIM_PID
     fi
-    printf "\033[r"
 }
 yzstart() {
     yzstop
     if command -v yzfetch >/dev/null 2>&1; then
-        yzfetch --header $$ >/dev/null 2>&1 &!
+        yzfetch --draw-header
+        yzfetch --animate $$ >/dev/null 2>&1 &!
         _YZ_ANIM_PID=$!
-        sleep 0.12
+        _YZ_JUST_STARTED=1
     fi
 }
 clear() {
@@ -137,7 +137,8 @@ clear() {
 }
 yzclear-widget() {
     yzstart
-    zle reset-prompt
+    _YZ_JUST_STARTED=0
+    zle -I
 }
 zle -N yzclear-widget
 bindkey "^L" yzclear-widget
@@ -151,9 +152,14 @@ _yz_cursor_row() {
 }
 
 _yz_preexec() {
+    _YZ_JUST_STARTED=0
     [[ -n "${_YZ_ANIM_PID:-}" ]] && kill -USR1 "$_YZ_ANIM_PID" 2>/dev/null
 }
 _yz_precmd() {
+    if [[ "${_YZ_JUST_STARTED:-0}" == "1" ]]; then
+        _YZ_JUST_STARTED=0
+        return
+    fi
     if [[ -n "${_YZ_ANIM_PID:-}" ]]; then
         if ! kill -0 "$_YZ_ANIM_PID" 2>/dev/null; then
             unset _YZ_ANIM_PID
@@ -174,6 +180,6 @@ if [[ -o interactive ]] && [[ -t 1 ]] && [[ -z "$SSH_CONNECTION" ]] && command -
     autoload -Uz add-zsh-hook
     add-zsh-hook preexec _yz_preexec
     add-zsh-hook precmd _yz_precmd
-    trap '[[ -n "${_YZ_ANIM_PID:-}" ]] && kill "$_YZ_ANIM_PID" 2>/dev/null; printf "\033[r"' EXIT
+    trap '[[ -n "${_YZ_ANIM_PID:-}" ]] && kill "$_YZ_ANIM_PID" 2>/dev/null' EXIT
     yzstart
 fi
