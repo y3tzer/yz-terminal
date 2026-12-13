@@ -1,0 +1,56 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = false
+format = """
+[](#1e293b)\
+$os$username\
+[](bg:#312e81 fg:#1e293b)\
+$directory\
+[](bg:#4c1d95 fg:#312e81)\
+$git_branch$git_status\
+[](fg:#4c1d95) $character"""
+
+[os]
+disabled = false
+style = "bg:#1e293b fg:#5eeaff bold"
+format = "[ $symbol]($style)"
+
+[os.symbols]
+Ubuntu = " "
+Debian = " "
+Arch = " "
+CachyOS = " "
+EndeavourOS = " "
+Manjaro = " "
+Fedora = " "
+Mint = " "
+Pop = " "
+NixOS = " "
+openSUSE = " "
+Kali = " "
+Linux = " "
+
+[username]
+show_always = true
+style_user = "bg:#1e293b fg:#e2e8f0 bold"
+style_root = "bg:#1e293b fg:#f472b6 bold"
+format = "[$user ]($style)"
+
+[directory]
+style = "bg:#312e81 fg:#7dd3fc bold"
+format = "[ 󰉋 $path ]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = "󰘬 "
+style = "bg:#4c1d95 fg:#f0abfc bold"
+format = "[ $symbol$branch ]($style)"
+
+[git_status]
+style = "bg:#4c1d95 fg:#fb7185 bold"
+format = '([$all_status$ahead_behind ]($style))'
+
+[character]
+success_symbol = "[❯](bold #5eeaff) "
+error_symbol = "[❯](bold #f472b6) "

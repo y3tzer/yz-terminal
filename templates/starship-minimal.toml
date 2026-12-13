@@ -1,0 +1,48 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = false
+format = "$os$directory$git_branch$git_status$cmd_duration$character"
+
+[os]
+disabled = false
+style = "bold #5eeaff"
+format = "[$symbol]($style)"
+
+[os.symbols]
+Ubuntu = " "
+Debian = " "
+Arch = " "
+CachyOS = " "
+EndeavourOS = " "
+Manjaro = " "
+Fedora = " "
+Mint = " "
+Pop = " "
+NixOS = " "
+openSUSE = " "
+Kali = " "
+Linux = " "
+
+[directory]
+style = "bold #7da5ff"
+format = "[$path]($style) "
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = "󰘬 "
+style = "bold #c084fc"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "bold #f472b6"
+format = '([$all_status$ahead_behind]($style) )'
+
+[cmd_duration]
+min_time = 2000
+style = "dimmed #94a3b8"
+format = "[$duration]($style) "
+
+[character]
+success_symbol = "[❯](bold #5eeaff) "
+error_symbol = "[❯](bold #f472b6) "

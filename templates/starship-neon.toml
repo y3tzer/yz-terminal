@@ -1,0 +1,61 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = false
+format = """
+[┌─\\[](#ff2a85)$os$username$hostname[\\]─\\[](#ff2a85)$directory[\\]](#ff2a85)$git_branch$git_status$cmd_duration
+[└─](#ff2a85)$character"""
+
+[os]
+disabled = false
+style = "bold #00f5ff"
+format = "[$symbol]($style)"
+
+[os.symbols]
+Ubuntu = " "
+Debian = " "
+Arch = " "
+CachyOS = " "
+EndeavourOS = " "
+Manjaro = " "
+Fedora = " "
+Mint = " "
+Pop = " "
+NixOS = " "
+openSUSE = " "
+Kali = " "
+Linux = " "
+
+[username]
+show_always = true
+style_user = "bold #00f5ff"
+style_root = "bold #fcee09"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = false
+style = "bold #fcee09"
+format = "[@](dimmed white)[$hostname]($style)"
+
+[directory]
+style = "bold #00f5ff"
+format = "[󰉋 $path]($style)"
+truncation_length = 3
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = "󰘬 "
+style = "bold #fcee09"
+format = "[─\\[](#ff2a85)[$symbol$branch]($style)[\\]](#ff2a85)"
+
+[git_status]
+style = "bold #ff2a85"
+format = '([ $all_status$ahead_behind]($style))'
+
+[cmd_duration]
+min_time = 2000
+style = "dimmed #94a3b8"
+format = " [󱐋 $duration]($style)"
+
+[character]
+success_symbol = "[⚡](bold #00f5ff) "
+error_symbol = "[⚡](bold #ff2a85) "

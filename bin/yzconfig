@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Interactive & CLI configurator for YZ Terminal (like `p10k configure`)."""
+import json
+import os
+import subprocess
+import sys
+
+CONFIG_DIR = os.path.expanduser("~/.config/yz-terminal")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+STARSHIP_PATH = os.path.expanduser("~/.config/starship.toml")
+TEMPLATE_DIR = os.path.expanduser("~/.local/share/yz-terminal/templates")
+
+DEFAULT_CONFIG = {
+    "logo_mode": "yz",
+    "logo_text": "YZ",
+    "logo_file": "~/.config/yz-terminal/logo.txt",
+    "theme": "liquid-glass",
+    "animation": "shimmer",
+    "speed": "normal",
+    "live_header": True,
+    "show_divider": True,
+    "show_palette_dots": True,
+    "specs": ["os", "cpu", "gpu", "ram", "disk", "uptime"],
+    "prompt_style": "liquid-box",
+    "ls_style": "box",
+}
+
+THEMES_META = [
+    ("liquid-glass", "Cyan → Ice Blue → Violet → Rose (Default)", [(94, 234, 255), (125, 165, 255), (192, 132, 252), (244, 114, 182)]),
+    ("cyberpunk", "Neon Pink → Electric Cyan → Acid Yellow", [(255, 42, 133), (0, 245, 255), (252, 238, 9), (157, 78, 221)]),
+    ("matrix", "Emerald → Neon Green → Mint → Lime", [(16, 185, 129), (34, 197, 94), (110, 231, 183), (163, 230, 53)]),
+    ("sunset", "Coral → Tangerine → Gold → Magenta", [(251, 113, 133), (251, 146, 60), (251, 191, 36), (232, 121, 249)]),
+    ("nord", "Arctic Frost → Glacier → Aurora", [(136, 192, 208), (129, 161, 193), (163, 190, 140), (180, 142, 173)]),
+    ("monochrome", "Pure White → Silver → Slate", [(248, 250, 252), (203, 213, 225), (148, 163, 184), (100, 116, 139)]),
+]
+
+PROMPT_STYLES = {
+    "liquid-box": ("2-line rounded box (Default)", "╭─  user@host 󰉋 ~ 󰘬 main\n╰─❯ "),
+    "minimal": ("Clean 1-line minimal", " ~ 󰘬 main ❯ "),
+    "powerline": ("Powerline pill capsules", "  user  󰉋 ~  󰘬 main  ❯ "),
+    "pure": ("Calm Pure / macOS style", "~/Projects main\n❯ "),
+    "neon": ("Sharp cyberpunk brackets", "[ user@host]─[󰉋 ~]─[󰘬 main]\n└─⚡ "),
+}
+
+ALL_SPECS = ["user", "os", "kernel", "cpu", "gpu", "ram", "disk", "uptime", "ip", "shell", "battery"]
+ANIMATIONS = ["shimmer", "pulse", "rainbow", "static"]
+SPEEDS = ["slow", "normal", "fast"]
+
+RESET = "\033[0m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+CYAN = "\033[38;2;94;234;255m"
+VIOLET = "\033[38;2;192;132;252m"
+GREEN = "\033[38;2;110;231;183m"
+YELLOW = "\033[38;2;252;211;77m"
+
+
+def rgb(r, g, b):
+    return f"\033[38;2;{r};{g};{b}m"
+
+
+def load_config():
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        with open(CONFIG_PATH) as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            cfg.update(data)
+    except Exception:
+        pass
+    return cfg
+
+
+def save_config(cfg):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with open(CONFIG_PATH, "w") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+
+
+def apply_prompt_style(style):
+    src = os.path.join(TEMPLATE_DIR, f"starship-{style}.toml")
+    if not os.path.exists(src):
+        local_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "templates", f"starship-{style}.toml")
+        if os.path.exists(local_src):
+            src = local_src
+    if os.path.exists(src):
+        os.makedirs(os.path.dirname(STARSHIP_PATH), exist_ok=True)
+        with open(src) as f:
+            content = f.read()
+        with open(STARSHIP_PATH, "w") as f:
+            f.write(content)
+        return True
+    return False
+
+
+def print_header(cfg):
+    os.system("clear")
+    print(f"\n{VIOLET}{BOLD}╭────────────────────────────────────────────────────────╮{RESET}")
+    print(f"{VIOLET}{BOLD}│{RESET}  {CYAN}{BOLD}YZ Terminal Configurator{RESET} {DIM}(yzconfig){RESET}                  {VIOLET}{BOLD}│{RESET}")
+    print(f"{VIOLET}{BOLD}╰────────────────────────────────────────────────────────╯{RESET}")
+    logo_desc = cfg["logo_mode"]
+    if logo_desc == "text":
+        logo_desc = f'text ("{cfg["logo_text"]}")'
+    elif logo_desc == "file":
+        logo_desc = f'file ({cfg["logo_file"]})'
+    print(f"  {DIM}Theme:{RESET} {CYAN}{cfg['theme']}{RESET}  {DIM}│ Logo:{RESET} {CYAN}{logo_desc}{RESET}  {DIM}│ Anim:{RESET} {CYAN}{cfg['animation']} ({cfg['speed']}){RESET}")
+    print(f"  {DIM}Prompt:{RESET} {CYAN}{cfg['prompt_style']}{RESET}  {DIM}│ ls:{RESET} {CYAN}{cfg['ls_style']}{RESET}  {DIM}│ Specs:{RESET} {CYAN}{', '.join(cfg['specs'])}{RESET}\n")
+
+
+def menu_theme(cfg):
+    print(f"\n{BOLD}Pilih Animated Color Theme:{RESET}")
+    for i, (name, desc, cols) in enumerate(THEMES_META, 1):
+        swatches = " ".join(f"{rgb(*c)}██{RESET}" for c in cols)
+        mark = f"{GREEN}●{RESET}" if cfg["theme"] == name else " "
+        print(f"  {mark} [{i}] {BOLD}{name:<13}{RESET} {swatches}  {DIM}{desc}{RESET}")
+    ans = input(f"\n  Pilih (1-{len(THEMES_META)}, Enter batal): ").strip()
+    if ans.isdigit() and 1 <= int(ans) <= len(THEMES_META):
+        cfg["theme"] = THEMES_META[int(ans) - 1][0]
+        save_config(cfg)
+
+
+def menu_logo(cfg):
+    print(f"\n{BOLD}Pilih Logo / ASCII Banner:{RESET}")
+    print(f"  [1] {BOLD}yz{RESET}      Default sculpted YZ logo")
+    print(f"  [2] {BOLD}text{RESET}    Custom text (otomatis jadi block ASCII animasi, misal DEV / ARCH / NAMA)")
+    print(f"  [3] {BOLD}file{RESET}    Custom ASCII art dari file ({cfg['logo_file']})")
+    print(f"  [4] {BOLD}none{RESET}    Tanpa logo (spek PC saja)")
+    ans = input("\n  Pilih (1-4, Enter batal): ").strip()
+    if ans == "1":
+        cfg["logo_mode"] = "yz"
+        cfg["logo_text"] = "YZ"
+    elif ans == "2":
+        txt = input("  Masukkan teks (1-8 huruf/angka, misal DEV): ").strip().upper()[:8]
+        if txt:
+            cfg["logo_mode"] = "text"
+            cfg["logo_text"] = txt
+    elif ans == "3":
+        fp = input(f"  Path file ASCII [{cfg['logo_file']}]: ").strip() or cfg["logo_file"]
+        cfg["logo_mode"] = "file"
+        cfg["logo_file"] = fp
+    elif ans == "4":
+        cfg["logo_mode"] = "none"
+    save_config(cfg)
+
+
+def menu_animation(cfg):
+    print(f"\n{BOLD}Pilih Efek Animasi:{RESET}")
+    for i, a in enumerate(ANIMATIONS, 1):
+        mark = f"{GREEN}●{RESET}" if cfg["animation"] == a else " "
+        print(f"  {mark} [{i}] {a}")
+    ans = input("\n  Efek (1-4, Enter skip): ").strip()
+    if ans.isdigit() and 1 <= int(ans) <= len(ANIMATIONS):
+        cfg["animation"] = ANIMATIONS[int(ans) - 1]
+    print(f"\n{BOLD}Kecepatan:{RESET} [1] slow  [2] normal  [3] fast")
+    sp = input("  Pilih (1-3, Enter skip): ").strip()
+    if sp.isdigit() and 1 <= int(sp) <= 3:
+        cfg["speed"] = SPEEDS[int(sp) - 1]
+    lh = input(f"  Live animated header di atas terminal? (y/n) [{'y' if cfg['live_header'] else 'n'}]: ").strip().lower()
+    if lh in ("y", "n"):
+        cfg["live_header"] = lh == "y"
+    save_config(cfg)
+
+
+def menu_specs(cfg):
+    while True:
+        print(f"\n{BOLD}Toggle Info / Spek PC (ketik nomor untuk on/off, Enter selesai):{RESET}")
+        cur = set(cfg["specs"])
+        for i, key in enumerate(ALL_SPECS, 1):
+            box = f"{GREEN}[x]{RESET}" if key in cur else f"{DIM}[ ]{RESET}"
+            print(f"  {box} [{i:2d}] {key}")
+        ans = input("\n  Nomor: ").strip()
+        if not ans:
+            break
+        if ans.isdigit() and 1 <= int(ans) <= len(ALL_SPECS):
+            k = ALL_SPECS[int(ans) - 1]
+            if k in cfg["specs"]:
+                if len(cfg["specs"]) > 1:
+                    cfg["specs"].remove(k)
+            else:
+                cfg["specs"].append(k)
+            save_config(cfg)
+
+
+def menu_prompt(cfg):
+    styles = list(PROMPT_STYLES.keys())
+    print(f"\n{BOLD}Pilih Shell Prompt Style (Starship):{RESET}")
+    for i, key in enumerate(styles, 1):
+        desc, sample = PROMPT_STYLES[key]
+        mark = f"{GREEN}●{RESET}" if cfg["prompt_style"] == key else " "
+        print(f"  {mark} [{i}] {BOLD}{key:<12}{RESET} {DIM}{desc}{RESET}")
+        for ln in sample.splitlines():
+            print(f"        {CYAN}{ln}{RESET}")
+    ans = input(f"\n  Pilih (1-{len(styles)}, Enter batal): ").strip()
+    if ans.isdigit() and 1 <= int(ans) <= len(styles):
+        chosen = styles[int(ans) - 1]
+        cfg["prompt_style"] = chosen
+        save_config(cfg)
+        if apply_prompt_style(chosen):
+            print(f"  {GREEN}Prompt style '{chosen}' diterapkan ke ~/.config/starship.toml!{RESET}")
+            input("  Tekan Enter...")
+
+
+def menu_ls(cfg):
+    print(f"\n{BOLD}Pilih Tampilan `ls`:{RESET}")
+    print(f"  [1] {BOLD}box{RESET}  Rounded multi-column responsive box + `lsv` full scroll (Default)")
+    print(f"  [2] {BOLD}eza{RESET}  Klasik `eza` berwarna dengan ikon tanpa border box")
+    ans = input("\n  Pilih (1-2, Enter batal): ").strip()
+    if ans == "1":
+        cfg["ls_style"] = "box"
+    elif ans == "2":
+        cfg["ls_style"] = "eza"
+    save_config(cfg)
+
+
+def handle_cli_args(args, cfg):
+    changed = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--show":
+            print(json.dumps(cfg, indent=2))
+            return True
+        elif a == "--theme" and i + 1 < len(args):
+            t = args[i + 1]
+            if t in [m[0] for m in THEMES_META]:
+                cfg["theme"] = t
+                changed = True
+            i += 2
+        elif a == "--logo-text" and i + 1 < len(args):
+            cfg["logo_mode"] = "text"
+            cfg["logo_text"] = args[i + 1].upper()[:8]
+            changed = True
+            i += 2
+        elif a == "--logo-mode" and i + 1 < len(args):
+            cfg["logo_mode"] = args[i + 1]
+            changed = True
+            i += 2
+        elif a == "--animation" and i + 1 < len(args):
+            if args[i + 1] in ANIMATIONS:
+                cfg["animation"] = args[i + 1]
+                changed = True
+            i += 2
+        elif a == "--speed" and i + 1 < len(args):
+            if args[i + 1] in SPEEDS:
+                cfg["speed"] = args[i + 1]
+                changed = True
+            i += 2
+        elif a == "--prompt" and i + 1 < len(args):
+            p = args[i + 1]
+            if p in PROMPT_STYLES:
+                cfg["prompt_style"] = p
+                apply_prompt_style(p)
+                changed = True
+            i += 2
+        elif a == "--ls" and i + 1 < len(args):
+            if args[i + 1] in ("box", "eza"):
+                cfg["ls_style"] = args[i + 1]
+                changed = True
+            i += 2
+        elif a == "--specs" and i + 1 < len(args):
+            cfg["specs"] = [x.strip().lower() for x in args[i + 1].split(",") if x.strip().lower() in ALL_SPECS]
+            changed = True
+            i += 2
+        elif a == "--reset":
+            cfg.clear()
+            cfg.update(DEFAULT_CONFIG)
+            apply_prompt_style("liquid-box")
+            changed = True
+            i += 1
+        elif a in ("-h", "--help"):
+            print("Usage: yzconfig [--theme NAME] [--logo-text TEXT] [--logo-mode yz|text|file|none]")
+            print("                [--animation shimmer|pulse|rainbow|static] [--speed slow|normal|fast]")
+            print("                [--prompt liquid-box|minimal|powerline|pure|neon] [--ls box|eza]")
+            print("                [--specs os,cpu,gpu,ram,disk,uptime] [--show] [--reset]")
+            return True
+        else:
+            i += 1
+    if changed:
+        save_config(cfg)
+        print(f"{GREEN}Config tersimpan di {CONFIG_PATH}. Ketik 'clear' atau buka terminal baru untuk melihat perubahan!{RESET}")
+        return True
+    return False
+
+
+def main():
+    cfg = load_config()
+    if len(sys.argv) > 1 and handle_cli_args(sys.argv[1:], cfg):
+        return
+
+    while True:
+        print_header(cfg)
+        print(f"  {CYAN}[1]{RESET} Color Theme           {DIM}(6 animated palettes){RESET}")
+        print(f"  {CYAN}[2]{RESET} Logo / ASCII Art      {DIM}(YZ, custom text auto-ASCII, file, none){RESET}")
+        print(f"  {CYAN}[3]{RESET} Animation & Speed     {DIM}(shimmer, pulse, rainbow, static){RESET}")
+        print(f"  {CYAN}[4]{RESET} System Specs          {DIM}(toggle OS, CPU, GPU, RAM, Disk, IP, Battery...){RESET}")
+        print(f"  {CYAN}[5]{RESET} Prompt Style          {DIM}(liquid-box, minimal, powerline, pure, neon){RESET}")
+        print(f"  {CYAN}[6]{RESET} `ls` Display Mode     {DIM}(rounded box vs classic eza){RESET}")
+        print(f"  {CYAN}[7]{RESET} Live Preview          {DIM}(lihat animasi yzfetch sekarang){RESET}")
+        print(f"  {CYAN}[8]{RESET} Reset ke Default")
+        print(f"  {YELLOW}[q]{RESET} Simpan & Keluar\n")
+
+        choice = input("  Pilih menu: ").strip().lower()
+        if choice == "1":
+            menu_theme(cfg)
+        elif choice == "2":
+            menu_logo(cfg)
+        elif choice == "3":
+            menu_animation(cfg)
+        elif choice == "4":
+            menu_specs(cfg)
+        elif choice == "5":
+            menu_prompt(cfg)
+        elif choice == "6":
+            menu_ls(cfg)
+        elif choice == "7":
+            subprocess.run(["yzfetch"])
+            input(f"  {DIM}Tekan Enter untuk kembali...{RESET}")
+        elif choice == "8":
+            cfg = dict(DEFAULT_CONFIG)
+            save_config(cfg)
+            apply_prompt_style("liquid-box")
+            print(f"  {GREEN}Reset selesai!{RESET}")
+            input("  Tekan Enter...")
+        elif choice in ("q", "exit", ""):
+            save_config(cfg)
+            print(f"\n  {GREEN}Tersimpan!{RESET} Ketik {CYAN}clear{RESET} (atau buka terminal baru) biar langsung aktif.\n")
+            break
+
+
+if __name__ == "__main__":
+    main()

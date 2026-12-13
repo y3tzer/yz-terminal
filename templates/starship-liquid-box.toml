@@ -1,0 +1,77 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = false
+format = """
+[╭─](dimmed #7da5ff) $os$username$hostname$directory$git_branch$git_status$python$nodejs$rust$cmd_duration
+[╰─](dimmed #7da5ff)$character"""
+
+[os]
+disabled = false
+style = "bold #5eeaff"
+format = "[$symbol]($style)"
+
+[os.symbols]
+Ubuntu = " "
+Debian = " "
+Arch = " "
+CachyOS = " "
+EndeavourOS = " "
+Manjaro = " "
+Fedora = " "
+Mint = " "
+Pop = " "
+NixOS = " "
+openSUSE = " "
+Kali = " "
+Linux = " "
+
+[username]
+show_always = true
+style_user = "bold #5eeaff"
+style_root = "bold #f472b6"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = false
+style = "bold #c084fc"
+format = "[@](dimmed white)[$hostname]($style) "
+
+[directory]
+style = "bold #7da5ff"
+format = "[󰉋 $path]($style)[$read_only]($read_only_style) "
+truncation_length = 3
+truncation_symbol = "…/"
+read_only = " 󰌾"
+
+[git_branch]
+symbol = "󰘬 "
+style = "bold #c084fc"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "bold #f472b6"
+format = '([\[$all_status$ahead_behind\]]($style) )'
+
+[python]
+symbol = " "
+style = "#fbbf24"
+format = "[$symbol$version]($style) "
+
+[nodejs]
+symbol = "󰎙 "
+style = "#4ade80"
+format = "[$symbol$version]($style) "
+
+[rust]
+symbol = "󱘗 "
+style = "#fb923c"
+format = "[$symbol$version]($style) "
+
+[cmd_duration]
+min_time = 2000
+style = "dimmed #94a3b8"
+format = "[󱐋 $duration]($style)"
+
+[character]
+success_symbol = "[❯](bold #5eeaff) "
+error_symbol = "[❯](bold #f472b6) "

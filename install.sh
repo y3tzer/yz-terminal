@@ -14,6 +14,14 @@ info()  { printf "${CYAN}${BOLD}[YZ]${RESET} %s\n" "$*"; }
 ok()    { printf "${GREEN}${BOLD}[OK]${RESET} %s\n" "$*"; }
 warn()  { printf "${YELLOW}${BOLD}[!]${RESET}  %s\n" "$*"; }
 
+if [[ "${1:-}" == "--uninstall" ]]; then
+    info "Menghapus YZ Terminal scripts & templates..."
+    rm -f "$HOME/.local/bin/yzfetch" "$HOME/.local/bin/yzls" "$HOME/.local/bin/yzconfig"
+    rm -rf "$HOME/.local/share/yz-terminal"
+    ok "Selesai! Backup ~/.zshrc.bak.* & ~/.config/starship.toml.bak.* tetap aman kalau mau restore."
+    exit 0
+fi
+
 # Support running both locally (bash install.sh) AND remotely (curl ... | bash)
 SCRIPT_DIR=""
 TMP_CLONE=""
@@ -25,12 +33,6 @@ cleanup() {
     [[ -n "$TMP_CLONE" && -d "$TMP_CLONE" ]] && rm -rf "$TMP_CLONE"
 }
 trap cleanup EXIT
-
-if [[ -z "$SCRIPT_DIR" || ! -f "$SCRIPT_DIR/config/zshrc" ]]; then
-    if ! command -v git >/dev/null 2>&1; then
-        warn "git belum terpasang — akan dipasang bareng paket sistem..."
-    fi
-fi
 
 install_packages() {
     info "Deteksi package manager distro..."
@@ -151,7 +153,7 @@ install_configs() {
         SCRIPT_DIR="$TMP_CLONE"
     fi
 
-    mkdir -p "$HOME/.local/bin" "$HOME/.config"
+    mkdir -p "$HOME/.local/bin" "$HOME/.config/yz-terminal" "$HOME/.local/share/yz-terminal/templates"
 
     backup_file "$HOME/.zshrc"
     backup_file "$HOME/.config/starship.toml"
@@ -160,7 +162,9 @@ install_configs() {
     install -m 644 "$SCRIPT_DIR/config/starship.toml" "$HOME/.config/starship.toml"
     install -m 755 "$SCRIPT_DIR/bin/yzfetch" "$HOME/.local/bin/yzfetch"
     install -m 755 "$SCRIPT_DIR/bin/yzls" "$HOME/.local/bin/yzls"
-    ok "Config ~/.zshrc, ~/.config/starship.toml, yzfetch, dan yzls terpasang"
+    install -m 755 "$SCRIPT_DIR/bin/yzconfig" "$HOME/.local/bin/yzconfig"
+    cp -a "$SCRIPT_DIR/templates/"*.toml "$HOME/.local/share/yz-terminal/templates/"
+    ok "Config, prompt templates, yzfetch, yzls, dan yzconfig terpasang"
 }
 
 configure_terminal_font() {
@@ -204,6 +208,7 @@ main() {
     set_default_shell
 
     printf "\n${GREEN}${BOLD}Selesai!${RESET} Tutup & buka Terminal baru (atau ketik ${CYAN}exec zsh${RESET}).\n"
+    printf "${DIM}Customize semuanya kapan aja lewat:${RESET} ${CYAN}${BOLD}yzconfig${RESET}\n"
     printf "${DIM}Commands: ls | lsv (scroll box) | ll | la | lt | cat | z <dir> | Tab (fzf-tab) | yzstop / yzstart${RESET}\n\n"
 }
 

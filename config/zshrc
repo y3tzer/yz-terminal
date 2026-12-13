@@ -61,9 +61,15 @@ if command -v zoxide >/dev/null 2>&1; then
     eval "$(zoxide init zsh)"
 fi
 
-# Modern colored + icon file listing & reader aliases
+# Modern colored + icon file listing & reader aliases (respects yzconfig ls_style)
 if command -v eza >/dev/null 2>&1; then
-    alias ls='yzls'
+    ls() {
+        if [[ -f "$HOME/.config/yz-terminal/config.json" ]] && grep -q '"ls_style"[[:space:]]*:[[:space:]]*"eza"' "$HOME/.config/yz-terminal/config.json" 2>/dev/null; then
+            eza --icons --group-directories-first --color=auto "$@"
+        else
+            yzls "$@"
+        fi
+    }
     alias lsv='yzls --view'
     alias rls='eza --icons --group-directories-first --color=auto'
     alias ll='eza -lh --icons --git --group-directories-first'
@@ -106,7 +112,7 @@ for _sh_path in \
     fi
 done
 
-# Animated YZ live header (full native scrollback preserved!)
+# Animated YZ live header (full native scrollback + zero overlap on long output like `ls -la`!)
 yzstop() {
     if [[ -n "${_YZ_ANIM_PID:-}" ]]; then
         kill "$_YZ_ANIM_PID" 2>/dev/null
@@ -136,11 +142,32 @@ yzclear-widget() {
 zle -N yzclear-widget
 bindkey "^L" yzclear-widget
 
+_yz_cursor_row() {
+    local row=""
+    [[ -r /dev/tty && -w /dev/tty ]] || return 1
+    printf '\033[6n' >/dev/tty
+    IFS='[;' read -r -s -t 0.08 -d R _ row _ </dev/tty 2>/dev/null || return 1
+    [[ "$row" == <-> ]] && print -r -- "$row"
+}
+
 _yz_preexec() {
     [[ -n "${_YZ_ANIM_PID:-}" ]] && kill -USR1 "$_YZ_ANIM_PID" 2>/dev/null
 }
 _yz_precmd() {
-    [[ -n "${_YZ_ANIM_PID:-}" ]] && kill -USR2 "$_YZ_ANIM_PID" 2>/dev/null
+    if [[ -n "${_YZ_ANIM_PID:-}" ]]; then
+        if ! kill -0 "$_YZ_ANIM_PID" 2>/dev/null; then
+            unset _YZ_ANIM_PID
+            return
+        fi
+        local row
+        row="$(_yz_cursor_row 2>/dev/null)"
+        # Stop live header cleanly whenever output scrolled (e.g. `ls -la`) so header NEVER overlaps output!
+        if [[ -n "$row" ]] && (( row >= LINES - 2 )); then
+            yzstop
+        else
+            kill -USR2 "$_YZ_ANIM_PID" 2>/dev/null
+        fi
+    fi
 }
 
 if [[ -o interactive ]] && [[ -t 1 ]] && [[ -z "$SSH_CONNECTION" ]] && command -v yzfetch >/dev/null 2>&1; then
