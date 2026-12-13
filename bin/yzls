@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+import os
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import termios
+import tty
+import unicodedata
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[mK]")
+SYM_RE = re.compile(r"\s+(?:\x1b\[[0-9;]*m)*->.*$")
+RESET = "\033[0m"
+DIM = "\033[2m"
+BOLD = "\033[1m"
+CYAN = "\033[38;2;94;234;255m"
+SLATE = "\033[38;2;100;116;139m"
+ICE = "\033[38;2;148;163;184m"
+
+
+def visible_len(s):
+    clean = ANSI_RE.sub("", s)
+    w = 0
+    for ch in clean:
+        w += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+    return w
+
+
+def truncate_ansi(s, max_w):
+    out = []
+    w = 0
+    i = 0
+    n = len(s)
+    while i < n:
+        if s[i] == "\x1b":
+            m = ANSI_RE.match(s, i)
+            if m:
+                out.append(m.group(0))
+                i = m.end()
+                continue
+        ch = s[i]
+        cw = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if w + cw > max_w:
+            if max_w >= 1 and out:
+                out[-1] = "…"
+            break
+        out.append(ch)
+        w += cw
+        i += 1
+    out.append(RESET)
+    return "".join(out), min(w, max_w)
+
+
+def pad_ansi(s, width):
+    vl = visible_len(s)
+    if vl > width:
+        s, vl = truncate_ansi(s, width)
+    return s + (" " * max(0, width - vl))
+
+
+def strip_symlink_target(line):
+    return SYM_RE.sub(RESET, line)
+
+
+def fetch_items(args):
+    cmd = ["eza", "-1", "--icons=always", "--color=always", "--group-directories-first"] + args
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0:
+        if res.stderr:
+            sys.stderr.write(res.stderr)
+        sys.exit(res.returncode)
+    return [strip_symlink_target(line) for line in res.stdout.splitlines() if line.strip()]
+
+
+def layout_grid(items, inner_w):
+    if not items:
+        return [f"{DIM}(empty directory){RESET}"], 1
+    n = len(items)
+    widths = [visible_len(x) for x in items]
+    gap = 3
+    best_cols = 1
+    best_col_widths = [inner_w]
+
+    max_try = min(n, max(1, inner_w // 8))
+    for cols in range(max_try, 0, -1):
+        rows_count = (n + cols - 1) // cols
+        col_ws = []
+        for c in range(cols):
+            start = c * rows_count
+            end = min(n, start + rows_count)
+            if start < n:
+                col_ws.append(max(widths[start:end]))
+        total_w = sum(col_ws) + gap * (len(col_ws) - 1)
+        if total_w <= inner_w:
+            best_cols = len(col_ws)
+            best_col_widths = col_ws
+            break
+
+    rows_count = (n + best_cols - 1) // best_cols
+    sep = " " * gap
+    lines = []
+    for r in range(rows_count):
+        cells = []
+        for c in range(best_cols):
+            idx = c * rows_count + r
+            cw = best_col_widths[c]
+            if idx < n:
+                cells.append(pad_ansi(items[idx], cw))
+            else:
+                cells.append(" " * cw)
+        lines.append(pad_ansi(sep.join(cells), inner_w))
+    return lines, best_cols
+
+
+def target_label(args):
+    paths = [a for a in args if not a.startswith("-")]
+    p = paths[0] if paths else os.getcwd()
+    home = os.path.expanduser("~")
+    abs_p = os.path.abspath(os.path.expanduser(p))
+    if abs_p == home:
+        return "~"
+    if abs_p.startswith(home + "/"):
+        return "~/" + abs_p[len(home) + 1 :]
+    return abs_p
+
+
+def render_box(grid_lines, scroll, box_h, total_w, title, item_count, footer_text=""):
+    inner_w = max(20, total_w - 4)
+    total_rows = len(grid_lines)
+    scroll = max(0, min(scroll, max(0, total_rows - box_h)))
+    visible = grid_lines[scroll : scroll + box_h]
+
+    hdr = f" {CYAN}󰉋 {BOLD}{title}{RESET} {DIM}({item_count}){RESET} "
+    hdr_w = visible_len(hdr)
+    dash_top = max(1, total_w - 3 - hdr_w)
+    out = [f"{SLATE}╭─{RESET}{hdr}{SLATE}{'─' * dash_top}╮{RESET}"]
+
+    has_scroll = total_rows > box_h
+    if has_scroll:
+        thumb_h = max(1, int(round(box_h * box_h / total_rows)))
+        max_scroll = max(1, total_rows - box_h)
+        thumb_pos = int(round((box_h - thumb_h) * (scroll / max_scroll)))
+    else:
+        thumb_h = 0
+        thumb_pos = -1
+
+    for i in range(box_h):
+        content = visible[i] if i < len(visible) else (" " * inner_w)
+        bar_ch = f"{CYAN}┃{RESET}" if (has_scroll and thumb_pos <= i < thumb_pos + thumb_h) else f"{SLATE}│{RESET}"
+        out.append(f"{SLATE}│{RESET} {pad_ansi(content, inner_w)} {bar_ch}")
+
+    ftr_w = visible_len(footer_text)
+    if footer_text and ftr_w + 4 < total_w:
+        right_d = max(1, total_w - 3 - ftr_w)
+        out.append(f"{SLATE}╰─{RESET}{footer_text}{SLATE}{'─' * right_d}╯{RESET}")
+    else:
+        out.append(f"{SLATE}╰{'─' * max(1, total_w - 2)}╯{RESET}")
+    return out, scroll
+
+
+def read_key(fd):
+    b = os.read(fd, 1)
+    if not b:
+        return None
+    if b != b"\x1b":
+        return b.decode("latin1")
+    seq = b""
+    while select.select([fd], [], [], 0.015)[0]:
+        ch = os.read(fd, 1)
+        if not ch:
+            break
+        seq += ch
+        if len(seq) >= 2 and seq[-1:] in (b"M", b"m", b"~", b"A", b"B", b"C", b"D", b"H", b"F"):
+            break
+    if not seq:
+        return "ESC"
+    s = seq.decode("latin1")
+    if s.startswith("[<64;"):
+        return "WHEEL_UP"
+    if s.startswith("[<65;"):
+        return "WHEEL_DOWN"
+    if s == "[A":
+        return "UP"
+    if s == "[B":
+        return "DOWN"
+    if s == "[5~":
+        return "PGUP"
+    if s == "[6~":
+        return "PGDN"
+    if s in ("[H", "[1~"):
+        return "HOME"
+    if s in ("[F", "[4~"):
+        return "END"
+    return None
+
+
+def run_viewer(items, title):
+    resized = False
+
+    def on_winch(signum, frame):
+        nonlocal resized
+        resized = True
+
+    signal.signal(signal.SIGWINCH, on_winch)
+
+    fd = sys.stdin.fileno()
+    old_tty = termios.tcgetattr(fd)
+    scroll = 0
+
+    def draw():
+        nonlocal scroll
+        ts = shutil.get_terminal_size((100, 30))
+        total_w = max(36, ts.columns)
+        box_h = max(4, ts.lines - 2)
+        grid, cols = layout_grid(items, max(20, total_w - 4))
+        total_rows = len(grid)
+        end_row = min(total_rows, scroll + box_h)
+        ftr = f" {ICE}{scroll + 1}-{end_row}/{total_rows}{RESET} {DIM}({cols} cols) · ↑↓/wheel scroll · q/Esc back{RESET} "
+        lines, scroll = render_box(grid, scroll, box_h, total_w, title, len(items), footer_text=ftr)
+        sys.stdout.write("\033[H\033[2J" + "\r\n".join(lines))
+        sys.stdout.flush()
+        return box_h, total_rows
+
+    try:
+        tty.setraw(fd)
+        sys.stdout.write("\033[?1049h\033[?25l\033[?1000h\033[?1006h")
+        sys.stdout.flush()
+        box_h, total_rows = draw()
+        while True:
+            if resized:
+                resized = False
+                box_h, total_rows = draw()
+            if not select.select([fd], [], [], 0.08)[0]:
+                continue
+            key = read_key(fd)
+            if key in ("q", "Q", "ESC", "\r", "\n", "\x03", "\x04"):
+                break
+            elif key in ("DOWN", "j"):
+                scroll += 1
+            elif key in ("UP", "k"):
+                scroll -= 1
+            elif key == "WHEEL_DOWN":
+                scroll += 3
+            elif key == "WHEEL_UP":
+                scroll -= 3
+            elif key in ("PGDN", " "):
+                scroll += max(1, box_h - 1)
+            elif key in ("PGUP", "b"):
+                scroll -= max(1, box_h - 1)
+            elif key in ("HOME", "g"):
+                scroll = 0
+            elif key in ("END", "G"):
+                scroll = total_rows
+            else:
+                continue
+            box_h, total_rows = draw()
+    finally:
+        sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[?1049l")
+        sys.stdout.flush()
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_tty)
+
+
+def main():
+    args = sys.argv[1:]
+    viewer_mode = False
+    if "--view" in args:
+        viewer_mode = True
+        args = [a for a in args if a != "--view"]
+
+    passthrough_flags = ("-l", "--long", "-T", "--tree", "--help", "-h", "--version")
+    if not sys.stdout.isatty() or not sys.stdin.isatty() or any(
+        a in passthrough_flags or (a.startswith("-") and not a.startswith("--") and ("l" in a or "T" in a))
+        for a in args
+    ):
+        os.execvp("eza", ["eza", "--icons", "--group-directories-first", "--color=auto"] + args)
+
+    items = fetch_items(args)
+    title = target_label(args)
+
+    if viewer_mode:
+        run_viewer(items, title)
+        return
+
+    ts = shutil.get_terminal_size((100, 30))
+    total_w = max(36, ts.columns)
+    max_rows = max(5, min(10, ts.lines - 15))
+    grid, cols = layout_grid(items, max(20, total_w - 4))
+    box_h = min(len(grid), max_rows)
+
+    if len(grid) > box_h:
+        shown = box_h * cols
+        hidden = max(0, len(items) - shown)
+        ftr = f" {ICE}+{hidden} more{RESET} {DIM}· ketik 'lsv' untuk scroll semua{RESET} "
+    else:
+        ftr = ""
+
+    lines, _ = render_box(grid, 0, box_h, total_w, title, len(items), footer_text=ftr)
+    sys.stdout.write("\n".join(lines) + "\n")
+    sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

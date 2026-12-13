@@ -1,0 +1,152 @@
+# PATH & environment
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+export EDITOR="nano"
+export FZF_DEFAULT_OPTS="--height=45% --layout=reverse --border=rounded --color=bg+:#22253a,fg:#e2e8f0,fg+:#5eeaff,hl:#c084fc,hl+:#f472b6,pointer:#5eeaff,prompt:#c084fc,info:#7da5ff,border:#475569"
+
+# Crisp Liquid-Glass true-color palette for eza & fzf-tab (super readable on dark glass)
+export LS_COLORS="di=1;38;2;125;211;252:ln=1;38;2;196;181;253:ex=1;38;2;110;231;183:fi=38;2;226;232;240:*.py=38;2;252;211;77:*.js=38;2;252;211;77:*.ts=38;2;94;234;255:*.tsx=38;2;94;234;255:*.jsx=38;2;252;211;77:*.rs=38;2;253;186;116:*.go=38;2;94;234;255:*.sh=38;2;110;231;183:*.json=38;2;165;180;252:*.yaml=38;2;165;180;252:*.yml=38;2;165;180;252:*.toml=38;2;165;180;252:*.md=38;2;240;171;252:*.txt=38;2;203;213;225:*.png=38;2;249;168;212:*.jpg=38;2;249;168;212:*.jpeg=38;2;249;168;212:*.webp=38;2;249;168;212:*.svg=38;2;249;168;212:*.mp4=38;2;244;114;182:*.zip=38;2;253;186;116:*.tar=38;2;253;186;116:*.gz=38;2;253;186;116:*.xz=38;2;253;186;116:*.deb=38;2;253;186;116"
+export EZA_COLORS="di=1;38;2;125;211;252:ln=1;38;2;196;181;253:ex=1;38;2;110;231;183:fi=38;2;226;232;240:ur=38;2;148;163;184:uw=38;2;252;211;77:ux=38;2;110;231;183:uu=38;2;125;211;252:un=38;2;196;181;253:da=38;2;148;163;184:sn=38;2;165;180;252:sb=38;2;148;163;184:ga=38;2;110;231;183:gm=38;2;252;211;77:gd=38;2;244;114;182"
+
+# History
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=20000
+SAVEHIST=20000
+setopt APPEND_HISTORY SHARE_HISTORY HIST_IGNORE_DUPS HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS AUTO_CD
+
+# Keybindings (Emacs style + sensible word navigation)
+bindkey -e
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[3~' delete-char
+
+# Completion engine
+autoload -Uz compinit
+compinit -C
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|=*' 'l:|=* r:|=*'
+zstyle ':completion:*' menu no
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+zstyle ':completion:*:descriptions' format '[%d]'
+
+# Detect bat binary across distros (batcat on Ubuntu/Debian, bat on Arch/Fedora/openSUSE)
+_YZ_BAT=""
+if command -v bat >/dev/null 2>&1; then
+    _YZ_BAT="bat"
+elif command -v batcat >/dev/null 2>&1; then
+    _YZ_BAT="batcat"
+fi
+
+# Interactive Tab picker (fzf-tab) with live colored icon/file preview
+if [[ -f "$HOME/.local/share/zsh/fzf-tab/fzf-tab.plugin.zsh" ]]; then
+    source "$HOME/.local/share/zsh/fzf-tab/fzf-tab.plugin.zsh"
+    zstyle ':fzf-tab:*' fzf-flags --height=45% --layout=reverse --border=rounded --color=bg+:#22253a,fg:#e2e8f0,fg+:#5eeaff,hl:#c084fc,hl+:#f472b6,pointer:#5eeaff,prompt:#c084fc,info:#7da5ff,border:#475569
+    zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --icons --color=always $realpath'
+    zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'eza -1 --icons --color=always $realpath'
+    zstyle ':fzf-tab:complete:(cat|bat|batcat|nano|vim|nvim|code|less|head|tail|rm|mv|cp|chmod|./*):*' fzf-preview 'if [[ -d $realpath ]]; then eza -1 --icons --color=always $realpath; else (bat --color=always --style=numbers --line-range=:40 $realpath 2>/dev/null || batcat --color=always --style=numbers --line-range=:40 $realpath 2>/dev/null || head -n 40 $realpath); fi'
+fi
+
+# FZF built-in keybindings (Ctrl+R history, Ctrl+T file picker, Alt+C cd)
+if command -v fzf >/dev/null 2>&1; then
+    source <(fzf --zsh) 2>/dev/null || {
+        for _fzf_kb in \
+            /usr/share/doc/fzf/examples/key-bindings.zsh \
+            /usr/share/fzf/key-bindings.zsh \
+            /usr/share/fzf/shell/key-bindings.zsh; do
+            [[ -f "$_fzf_kb" ]] && source "$_fzf_kb" && break
+        done
+    }
+fi
+
+# Zoxide smart cd (use: z <folder>)
+if command -v zoxide >/dev/null 2>&1; then
+    eval "$(zoxide init zsh)"
+fi
+
+# Modern colored + icon file listing & reader aliases
+if command -v eza >/dev/null 2>&1; then
+    alias ls='yzls'
+    alias lsv='yzls --view'
+    alias rls='eza --icons --group-directories-first --color=auto'
+    alias ll='eza -lh --icons --git --group-directories-first'
+    alias la='eza -lah --icons --git --group-directories-first'
+    alias lt='eza --tree --level=2 --icons --group-directories-first'
+    alias tree='eza --tree --icons --group-directories-first'
+fi
+if [[ -n "$_YZ_BAT" ]]; then
+    alias bat="$_YZ_BAT"
+    alias cat="$_YZ_BAT --paging=never --style=plain"
+    alias rcat='/bin/cat'
+fi
+
+# Autosuggestions (cross-distro paths)
+for _as_path in \
+    /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    "$HOME/.local/share/zsh/zsh-autosuggestions/zsh-autosuggestions.zsh"; do
+    if [[ -f "$_as_path" ]]; then
+        ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#64748b'
+        ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+        source "$_as_path"
+        break
+    fi
+done
+
+# Starship prompt
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init zsh)"
+fi
+
+# Syntax highlighting (must be sourced last; cross-distro paths)
+for _sh_path in \
+    /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    "$HOME/.local/share/zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"; do
+    if [[ -f "$_sh_path" ]]; then
+        source "$_sh_path"
+        break
+    fi
+done
+
+# Animated YZ live header (full native scrollback preserved!)
+yzstop() {
+    if [[ -n "${_YZ_ANIM_PID:-}" ]]; then
+        kill "$_YZ_ANIM_PID" 2>/dev/null
+        unset _YZ_ANIM_PID
+    fi
+    printf "\033[r"
+}
+yzstart() {
+    yzstop
+    if command -v yzfetch >/dev/null 2>&1; then
+        yzfetch --header $$ >/dev/null 2>&1 &!
+        _YZ_ANIM_PID=$!
+        sleep 0.12
+    fi
+}
+clear() {
+    if [[ -o interactive ]] && [[ -t 1 ]] && [[ -z "$SSH_CONNECTION" ]] && command -v yzfetch >/dev/null 2>&1; then
+        yzstart
+    else
+        command clear
+    fi
+}
+yzclear-widget() {
+    yzstart
+    zle reset-prompt
+}
+zle -N yzclear-widget
+bindkey "^L" yzclear-widget
+
+_yz_preexec() {
+    [[ -n "${_YZ_ANIM_PID:-}" ]] && kill -USR1 "$_YZ_ANIM_PID" 2>/dev/null
+}
+_yz_precmd() {
+    [[ -n "${_YZ_ANIM_PID:-}" ]] && kill -USR2 "$_YZ_ANIM_PID" 2>/dev/null
+}
+
+if [[ -o interactive ]] && [[ -t 1 ]] && [[ -z "$SSH_CONNECTION" ]] && command -v yzfetch >/dev/null 2>&1; then
+    autoload -Uz add-zsh-hook
+    add-zsh-hook preexec _yz_preexec
+    add-zsh-hook precmd _yz_precmd
+    trap '[[ -n "${_YZ_ANIM_PID:-}" ]] && kill "$_YZ_ANIM_PID" 2>/dev/null; printf "\033[r"' EXIT
+    yzstart
+fi
